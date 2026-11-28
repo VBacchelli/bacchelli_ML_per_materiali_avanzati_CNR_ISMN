@@ -20,8 +20,8 @@ from sklearn.pipeline import Pipeline
 PARAM_GRID = {
     "gbr__n_estimators": [100, 200, 400],
     "gbr__learning_rate": [0.01, 0.05, 0.1],
-    "gbr__max_depth": [2, 3, 4],
-    "gbr__subsample": [0.8, 1.0],
+    "gbr__max_depth": [2, 4],
+    "gbr__subsample": [0.8],
 }
 
 
@@ -310,7 +310,7 @@ def benchmark_gbr(frame, manifest, *, fold_ids=None, use_mordred=False, log=None
         ], memory=Memory(location=cache_dir, verbose=0) if cache_dir else None)
         search = GridSearchCV(
             pipe, param_grid or PARAM_GRID, scoring="neg_mean_absolute_error",
-            cv=inner, n_jobs=1, refit=True,
+            cv=inner, n_jobs=4, refit=True, verbose=2
         )
         started = perf_counter()
         search.fit(X.loc[tr], y.loc[tr])
