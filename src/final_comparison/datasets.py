@@ -1,4 +1,4 @@
-"""Load cleaned polymer cohorts from MongoDB without modifying the source data."""
+"""Load and freeze cleaned polymer cohorts without modifying the source data."""
 
 import os
 from pathlib import Path
@@ -121,3 +121,37 @@ def load_cohort(dataset, *, target="Tg", md_dir=None, client=None, db_name=DB_NA
         kept = kept.loc[available].reset_index(drop=True)
 
     return kept.assign(**{target: kept.target_value}), excluded
+
+
+def load_frozen_cohort(cleaned_dir, cohort, *, target="Tg"):
+    """Load the cleaned cohort and its exclusion report without re-cleaning."""
+    cleaned_dir = Path(cleaned_dir)
+    frame = pd.read_csv(
+        cleaned_dir / f"{cohort}.csv",
+        dtype={"sample_id": str, "smiles": str, "canonical_smiles": str,
+               "polymer_name": str, "target_value": float, "Tg_K": float,
+               target: float},
+        float_precision="round_trip", keep_default_na=False,
+    )
+    excluded = pd.read_csv(
+        cleaned_dir / f"{cohort}_exclusions.csv",
+        dtype=str, keep_default_na=False,
+    )
+    # The manifest checks Tg_K for Tg and target_value for the other properties.
+    # All aliases used by the models must agree with that value.
+    value_col = "Tg_K" if target == "Tg" else "target_value"
+    required = {"sample_id", "smiles", "canonical_smiles", "target_value", target, value_col}
+    if missing := required - set(frame.columns):
+        raise ValueError(f"Missing frozen cohort columns: {sorted(missing)}")
+    values = frame[value_col].to_numpy(dtype=np.float64)
+    if not np.isfinite(values).all():
+        raise ValueError(f"Non-finite frozen targets: {cohort}")
+    for col in {"target_value", target}:
+        if not np.array_equal(frame[col].to_numpy(dtype=np.float64).view(np.uint64),
+                              values.view(np.uint64)):
+            raise ValueError(f"Inconsistent target column {col}: {cohort}")
+    if not {"sample_id", "decision"}.issubset(excluded.columns):
+        raise ValueError(f"Invalid frozen exclusion report: {cohort}")
+    if excluded.sample_id.duplicated().any() or set(frame.sample_id) & set(excluded.sample_id):
+        raise ValueError(f"Invalid excluded sample IDs: {cohort}")
+    return frame, excluded
