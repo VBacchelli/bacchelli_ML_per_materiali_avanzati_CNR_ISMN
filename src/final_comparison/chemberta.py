@@ -1,22 +1,14 @@
-"""Frozen ChemBERTa embeddings and leak-safe GBR comparison on Phase-02 splits."""
+"""Extract and load frozen ChemBERTa embeddings."""
 
 import hashlib
 import json
-from itertools import combinations
 from pathlib import Path
 from time import perf_counter
 import warnings
 
 import numpy as np
 import pandas as pd
-from joblib import Memory
-from sklearn.decomposition import PCA
-from sklearn.ensemble import GradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error, r2_score
-from sklearn.model_selection import GridSearchCV
-from sklearn.pipeline import Pipeline
 
-from .gbr import PARAM_GRID, frozen_inner_cv, validate_frozen_splits
 
 MODEL_NAME = "seyonec/ChemBERTa-zinc-base-v1"
 REPRESENTATIONS = ("full", "pca95")
@@ -145,79 +137,3 @@ def load_embeddings(path, ids, *, source_frame=None, variant="raw", model_name=M
         warnings.warn(f"Legacy embedding CSV has no provenance metadata: {path}; verify its model/pooling manually",
                       UserWarning, stacklevel=2)
     return X
-
-
-def benchmark_chemberta(frame, manifest, X, *, representation="full", fold_ids=None,
-                         log=None, param_grid=None, seed=28, cache_dir=None):
-    """Frozen 5x5 nested CV with optional training-fold PCA and OOF logging."""
-    if representation not in REPRESENTATIONS:
-        raise ValueError(f"Unknown ChemBERTa representation: {representation}")
-    ids, stored_folds = validate_frozen_splits(frame, manifest, fold_ids=fold_ids)
-    if seed != manifest.get("seed"):
-        raise ValueError("The model seed must match the frozen manifest seed")
-    if not X.index.is_unique or set(X.index.astype(str)) != set(ids):
-        raise ValueError("Embedding ID coverage must match the frozen cohort exactly")
-    X = X.loc[ids]
-    if not np.isfinite(X.to_numpy(dtype=float)).all():
-        raise ValueError("Nonfinite embedding values")
-    frame = frame.set_index("sample_id", drop=False).loc[ids]
-    y = frame.target_value.astype(float)
-    if not np.isfinite(y.to_numpy()).all():
-        raise ValueError("Nonfinite target values")
-    grid = param_grid or {"regressor__" + k.removeprefix("gbr__"): v
-                          for k, v in PARAM_GRID.items()}
-    oof, fold_rows = [], []
-    for outer_fold, tr, te in stored_folds:
-        pipeline = Pipeline([
-            ("reduce", "passthrough" if representation == "full" else
-             PCA(n_components=0.95, svd_solver="full")),
-            ("regressor", GradientBoostingRegressor(random_state=seed)),
-        ], memory=Memory(location=cache_dir, verbose=0) if cache_dir else None)
-        search = GridSearchCV(pipeline, grid, cv=frozen_inner_cv(manifest, outer_fold, tr),
-                              scoring="neg_mean_absolute_error", n_jobs=4, refit=True, verbose=2)
-        started = perf_counter()
-        search.fit(X.loc[tr], y.loc[tr])
-        elapsed = perf_counter() - started
-        prediction = search.predict(X.loc[te])
-        n_components = (X.shape[1] if representation == "full" else
-                        search.best_estimator_.named_steps["reduce"].n_components_)
-        mae = mean_absolute_error(y.loc[te], prediction)
-        oof.extend({"sample_id": sid, "fold": outer_fold,
-                    "y_true": float(y.loc[sid]), "y_pred": float(pred)}
-                   for sid, pred in zip(te, prediction))
-        fold_rows.append({
-            "fold": outer_fold, "n_train": len(tr), "n_test": len(te),
-            "n_components": int(n_components),
-            "inner_MAE": -search.best_score_, "MAE": mae,
-            "R2": r2_score(y.loc[te], prediction),
-            "MAE_over_sigma": mae / y.std(ddof=1),
-            "fit_seconds": elapsed, "best_params": str(search.best_params_),
-        })
-    predictions = pd.DataFrame(oof).sort_values("sample_id").reset_index(drop=True)
-    folds = pd.DataFrame(fold_rows)
-    if (len(predictions) != len(ids) or predictions.sample_id.duplicated().any()
-            or set(predictions.sample_id) != set(ids)):
-        raise ValueError("OOF coverage differs from frozen manifest")
-    mae = mean_absolute_error(predictions.y_true, predictions.y_pred)
-    summary = {
-        "n_samples": len(ids), "n_outer": 5, "n_inner": 5,
-        "MAE": float(mae), "R2": float(r2_score(predictions.y_true, predictions.y_pred)),
-        "MAE_over_sigma": float(mae / y.std(ddof=1)),
-        "fold_MAE_mean": float(folds.MAE.mean()),
-        "fold_MAE_std": float(folds.MAE.std(ddof=1)),
-        "fit_seconds": float(folds.fit_seconds.sum()),
-        "n_components_mean": float(folds.n_components.mean()),
-    }
-    if log is not None:
-        log.dataset(n_polymers=len(ids), target_min=y.min(), target_max=y.max(),
-                    target_mean=y.mean(), target_std=y.std(ddof=1))
-        log.table("oof_predictions", predictions, index=False)
-        log.table("nested_cv_folds", folds, index=False)
-        log.result("nested_cv", {
-            **summary,
-            "base_MAE_mean": float(folds.MAE.mean()),
-            "base_MAE_std": float(folds.MAE.std(ddof=1)),
-            "base_R2_mean": float(folds.R2.mean()),
-            "base_R2_std": float(folds.R2.std(ddof=1)),
-        })
-    return predictions, folds, summary

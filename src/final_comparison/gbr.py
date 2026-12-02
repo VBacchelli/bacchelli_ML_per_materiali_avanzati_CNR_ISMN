@@ -1,14 +1,17 @@
 """Leakage-safe descriptor Gradient Boosting for frozen polymer splits."""
 
+import hashlib
 from itertools import combinations
+from pathlib import Path
 from time import perf_counter
 
+from joblib import Memory
 import numpy as np
 import pandas as pd
 from rdkit import Chem
 from rdkit.Chem import Descriptors, MACCSkeys, rdFingerprintGenerator
 from rdkit.ML.Descriptors import MoleculeDescriptors
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.feature_selection import mutual_info_regression
 from sklearn.inspection import permutation_importance
@@ -16,6 +19,10 @@ from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import GridSearchCV, KFold
 from sklearn.pipeline import Pipeline
 
+from .datasets import MD_COLUMNS
+
+N_JOBS = 4
+N_JOBS = 4
 
 PARAM_GRID = {
     "gbr__n_estimators": [100, 200, 400],
@@ -286,94 +293,125 @@ def validate_frozen_splits(frame, manifest, *, fold_ids=None):
     return ids, verified
 
 
-def benchmark_gbr(frame, manifest, *, fold_ids=None, use_mordred=False, log=None,
-                  param_grid=None, seed=28, cache_dir=None):
-    """Run frozen 5x5 nested CV and return OOF predictions and fold diagnostics."""
-    from joblib import Memory
+def make_descriptor_pipeline(seed=28):
+    """The descriptor pipeline used for structural, MD and combined features."""
+    return Pipeline([
+        ("filter", FeatureFilter()),
+        ("select", MIPermutationSelector(seed=seed)),
+        ("gbr", GradientBoostingRegressor(random_state=seed)),
+    ])
 
+
+def benchmark_gbr(frame, manifest, X, *, pipeline, fold_ids=None, log=None,
+                  param_grid=None, seed=28, cache_dir=None):
+    """Evaluate a GBR pipeline on the frozen 5x5 nested CV splits.
+
+    X contains sample-ID-indexed features. All fitted preprocessing belongs in
+    pipeline. A ``select`` step exposes selected descriptors; a ``reduce``
+    step exposes the number of components (or the full input dimension).
+    """
     ids, stored_folds = validate_frozen_splits(frame, manifest, fold_ids=fold_ids)
     if seed != manifest.get("seed"):
         raise ValueError("The model seed must match the frozen manifest seed")
+    if not X.index.is_unique or set(X.index) != set(ids):
+        raise ValueError("Feature IDs must match the frozen cohort exactly")
+    X = X.loc[ids]
     frame = frame.set_index("sample_id", drop=False).loc[ids]
-    X = featurize_structures(frame, use_mordred=use_mordred)
     y = frame.target_value.astype(float)
     if not np.isfinite(y.to_numpy()).all():
-        raise ValueError("Non-finite target values")
+        raise ValueError("Nonfinite target values")
+
+    has_selection = "select" in pipeline.named_steps
+    has_reduction = "reduce" in pipeline.named_steps
+    if "filter" not in pipeline.named_steps and not np.isfinite(X.to_numpy(dtype=float)).all():
+        raise ValueError("Nonfinite feature values")
+    grid = PARAM_GRID if param_grid is None else param_grid
     oof, fold_rows, selected_rows = [], [], []
 
     for outer_fold, tr, te in stored_folds:
-        inner = frozen_inner_cv(manifest, outer_fold, tr)
-        pipe = Pipeline([
-            ("filter", FeatureFilter()),
-            ("select", MIPermutationSelector(seed=seed)),
-            ("gbr", GradientBoostingRegressor(random_state=seed)),
-        ], memory=Memory(location=cache_dir, verbose=0) if cache_dir else None)
+        pipe = clone(pipeline)
+        if cache_dir:
+            pipe.set_params(memory=Memory(location=cache_dir, verbose=0))
         search = GridSearchCV(
-            pipe, param_grid or PARAM_GRID, scoring="neg_mean_absolute_error",
-            cv=inner, n_jobs=4, refit=True, verbose=2
+            pipe, grid, scoring="neg_mean_absolute_error",
+            cv=frozen_inner_cv(manifest, outer_fold, tr),
+            n_jobs=N_JOBS, refit=True, verbose=2,
         )
         started = perf_counter()
         search.fit(X.loc[tr], y.loc[tr])
         elapsed = perf_counter() - started
         prediction = search.predict(X.loc[te])
-        picked = search.best_estimator_.named_steps["select"].selected_
-        selected_rows.extend({"fold": outer_fold, "feature": f} for f in picked)
+        best = search.best_estimator_.named_steps
+        diagnostics = {}
+        if has_selection:
+            picked = best["select"].selected_
+            selected_rows.extend({"fold": outer_fold, "feature": f} for f in picked)
+            diagnostics["n_selected"] = len(picked)
+        if has_reduction:
+            reduce = best["reduce"]
+            diagnostics["n_components"] = int(
+                X.shape[1] if reduce == "passthrough" else reduce.n_components_
+            )
+
         oof.extend({"sample_id": sid, "fold": outer_fold,
-                    "y_true": float(y.loc[sid]), "y_pred": float(p)}
-                   for sid, p in zip(te, prediction))
+                    "y_true": float(y.loc[sid]), "y_pred": float(pred)}
+                   for sid, pred in zip(te, prediction))
+        mae = mean_absolute_error(y.loc[te], prediction)
         fold_rows.append({
             "fold": outer_fold, "n_train": len(tr), "n_test": len(te),
-            "n_selected": len(picked), "inner_MAE": -search.best_score_,
-            "MAE": mean_absolute_error(y.loc[te], prediction),
+            **diagnostics, "inner_MAE": -search.best_score_, "MAE": mae,
             "R2": r2_score(y.loc[te], prediction),
-            "MAE_over_sigma": mean_absolute_error(y.loc[te], prediction) / y.std(ddof=1),
+            "MAE_over_sigma": mae / y.std(ddof=1),
             "fit_seconds": elapsed, "best_params": str(search.best_params_),
         })
 
     predictions = pd.DataFrame(oof).sort_values("sample_id").reset_index(drop=True)
     folds = pd.DataFrame(fold_rows)
-    selected = pd.DataFrame(selected_rows)
-    if len(predictions) != len(ids) or set(predictions.sample_id) != set(ids) or predictions.sample_id.duplicated().any():
-        raise ValueError("The OOF predictions do not cover the manifest exactly once")
-    groups = [set(selected.loc[selected.fold.eq(k), "feature"]) for k in range(1, 6)]
-    jaccard = np.mean([len(a & b) / len(a | b) if a | b else 1.0 for a, b in combinations(groups, 2)])
+    selected = pd.DataFrame(selected_rows, columns=["fold", "feature"])
+    if (len(predictions) != len(ids) or predictions.sample_id.duplicated().any()
+            or set(predictions.sample_id) != set(ids)):
+        raise ValueError("OOF predictions do not cover the frozen manifest exactly once")
+    mae = mean_absolute_error(predictions.y_true, predictions.y_pred)
     summary = {
         "n_samples": len(ids), "n_outer": 5, "n_inner": 5,
-        "MAE": float(mean_absolute_error(predictions.y_true, predictions.y_pred)),
+        "MAE": float(mae),
         "R2": float(r2_score(predictions.y_true, predictions.y_pred)),
-        "MAE_over_sigma": float(mean_absolute_error(predictions.y_true, predictions.y_pred) / y.std(ddof=1)),
+        "MAE_over_sigma": float(mae / y.std(ddof=1)),
         "fold_MAE_mean": float(folds.MAE.mean()),
         "fold_MAE_std": float(folds.MAE.std(ddof=1)),
-        "selection_jaccard": float(jaccard),
-        "fit_seconds": float(folds.fit_seconds.sum()),
     }
+    if has_selection:
+        groups = [set(selected.loc[selected.fold.eq(k), "feature"]) for k in range(1, 6)]
+        jaccard = np.mean([
+            len(a & b) / len(a | b) if a | b else 1.0
+            for a, b in combinations(groups, 2)
+        ])
+        summary["selection_jaccard"] = float(jaccard)
+    summary["fit_seconds"] = float(folds.fit_seconds.sum())
+    if has_reduction:
+        summary["n_components_mean"] = float(folds.n_components.mean())
+
     if log is not None:
         log.dataset(n_polymers=len(ids), target_min=y.min(), target_max=y.max(),
                     target_mean=y.mean(), target_std=y.std(ddof=1))
         log.table("oof_predictions", predictions, index=False)
         log.table("nested_cv_folds", folds, index=False)
-        log.table("selected_features", selected, index=False)
-        counts = selected.feature.value_counts().rename_axis("feature").reset_index(name="n_folds")
-        counts["frequency"] = counts.n_folds / 5
-        log.table("selection_stability", counts, index=False)
+        if has_selection:
+            log.table("selected_features", selected, index=False)
+            counts = selected.feature.value_counts().rename_axis("feature").reset_index(name="n_folds")
+            counts["frequency"] = counts.n_folds / 5
+            log.table("selection_stability", counts, index=False)
         log.result("nested_cv", {
             **summary,
-            # Existing RunLogger reads these fields when updating runs/index.csv.
             "base_MAE_mean": float(folds.MAE.mean()),
             "base_MAE_std": float(folds.MAE.std(ddof=1)),
             "base_R2_mean": float(folds.R2.mean()),
             "base_R2_std": float(folds.R2.std(ddof=1)),
         })
-        log.result("selection_stability", {"jaccard_mean": jaccard})
+        if has_selection:
+            log.result("selection_stability", {"jaccard_mean": jaccard})
     return predictions, folds, selected, summary
 
-
-# --- Phase 03 MD extension (append-only; original GBR functions unchanged) ---
-# Uses the existing frozen-split validation, feature selection and regressors.
-import hashlib
-from pathlib import Path
-from joblib import Memory
-from .datasets import MD_COLUMNS
 
 MD_MODES = (
     "structural_bulk", "structural_single_chain", "structural_bulk_delta",
@@ -471,93 +509,3 @@ def compose_md_features(frame, md_dir, representation, *, use_mordred=False):
     if X.empty or not X.columns.is_unique or not X.index.is_unique or not X.index.equals(md.index):
         raise ValueError("Feature matrix is empty or has invalid indexes/columns")
     return X
-
-
-
-
-def benchmark_gbr_md(frame, manifest, *, md_dir, representation, use_mordred=False,
-                     fold_ids=None, log=None, param_grid=None, seed=28, cache_dir=None):
-    """Frozen 5x5 nested CV on an explicit MD feature arm.
-
-    Shares the *same* filter/selector/regressor as the existing GBR. No changes
-    to gbr.py are needed. Returns same four objects, tables and metric keys.
-    """
-    ids, stored_folds = validate_frozen_splits(frame, manifest, fold_ids=fold_ids)
-    if seed != manifest.get("seed"):
-        raise ValueError("The model seed must match the frozen manifest seed")
-    frame = frame.set_index("sample_id", drop=False).loc[ids]
-    X = compose_md_features(frame, md_dir, representation, use_mordred=use_mordred)
-    if not X.index.equals(pd.Index(ids, name="sample_id")):
-        raise ValueError("Feature rows do not match the manifest order")
-    y = frame.target_value.astype(float)
-    if not np.isfinite(y.to_numpy()).all():
-        raise ValueError("Nonfinite target values")
-
-    oof, fold_rows, selected_rows = [], [], []
-    for outer_fold, train_ids, test_ids in stored_folds:
-        inner_cv = frozen_inner_cv(manifest, outer_fold, train_ids)
-        pipeline = Pipeline([
-            ("filter", FeatureFilter()),
-            ("select", MIPermutationSelector(seed=seed)),
-            ("gbr", GradientBoostingRegressor(random_state=seed)),
-        ], memory=Memory(location=cache_dir, verbose=0) if cache_dir else None)
-        search = GridSearchCV(pipeline, param_grid or PARAM_GRID,
-                              scoring="neg_mean_absolute_error", cv=inner_cv,
-                              n_jobs=1, refit=True)
-        start = perf_counter()
-        search.fit(X.loc[train_ids], y.loc[train_ids])
-        elapsed = perf_counter() - start
-        prediction = search.predict(X.loc[test_ids])
-        chosen = search.best_estimator_.named_steps["select"].selected_
-        selected_rows.extend({"fold": outer_fold, "feature": feature} for feature in chosen)
-        oof.extend({"sample_id": sid, "fold": outer_fold,
-                    "y_true": float(y.loc[sid]), "y_pred": float(pred)}
-                   for sid, pred in zip(test_ids, prediction))
-        mae = mean_absolute_error(y.loc[test_ids], prediction)
-        fold_rows.append({
-            "fold": outer_fold, "n_train": len(train_ids), "n_test": len(test_ids),
-            "n_selected": len(chosen), "inner_MAE": -search.best_score_,
-            "MAE": mae, "R2": r2_score(y.loc[test_ids], prediction),
-            "MAE_over_sigma": mae / y.std(ddof=1),
-            "fit_seconds": elapsed, "best_params": str(search.best_params_),
-        })
-
-    predictions = pd.DataFrame(oof).sort_values("sample_id").reset_index(drop=True)
-    folds = pd.DataFrame(fold_rows)
-    selected = pd.DataFrame(selected_rows)
-    if (len(predictions) != len(ids) or predictions.sample_id.duplicated().any()
-            or set(predictions.sample_id) != set(ids)):
-        raise ValueError("OOF predictions do not cover all frozen samples exactly once")
-    selected_sets = [set(selected.loc[selected.fold.eq(k), "feature"]) for k in range(1, 6)]
-    jaccard = float(np.mean([
-        len(a & b) / len(a | b) if a | b else 1.0
-        for a, b in combinations(selected_sets, 2)
-    ]))
-    mae = mean_absolute_error(predictions.y_true, predictions.y_pred)
-    summary = {
-        "n_samples": len(ids), "n_outer": 5, "n_inner": 5,
-        "MAE": float(mae), "R2": float(r2_score(predictions.y_true, predictions.y_pred)),
-        "MAE_over_sigma": float(mae / y.std(ddof=1)),
-        "fold_MAE_mean": float(folds.MAE.mean()),
-        "fold_MAE_std": float(folds.MAE.std(ddof=1)),
-        "selection_jaccard": jaccard, "fit_seconds": float(folds.fit_seconds.sum()),
-    }
-    if log is not None:
-        log.dataset(n_polymers=len(ids), target_min=y.min(), target_max=y.max(),
-                    target_mean=y.mean(), target_std=y.std(ddof=1))
-        log.table("oof_predictions", predictions, index=False)
-        log.table("nested_cv_folds", folds, index=False)
-        log.table("selected_features", selected, index=False)
-        counts = selected.feature.value_counts().rename_axis("feature").reset_index(name="n_folds")
-        counts["frequency"] = counts.n_folds / 5
-        log.table("selection_stability", counts, index=False)
-        log.result("nested_cv", {
-            **summary,
-            "base_MAE_mean": float(folds.MAE.mean()),
-            "base_MAE_std": float(folds.MAE.std(ddof=1)),
-            "base_R2_mean": float(folds.R2.mean()),
-            "base_R2_std": float(folds.R2.std(ddof=1)),
-        })
-        log.result("selection_stability", {"jaccard_mean": jaccard})
-    return predictions, folds, selected, summary
-
