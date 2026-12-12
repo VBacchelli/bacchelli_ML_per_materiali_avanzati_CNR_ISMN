@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "cohort": "polyinfo",
+  "cohort": "polyinfo_graph_common",
   "target": "Tg",
   "target_unit": "K",
   "source": {
@@ -13,7 +13,7 @@
   "n_inner_folds": 5,
   "early_stop_validation_fraction": 0.125,
   "split_method": "shuffled_KFold_over_sorted_sample_ids",
-  "dataset_sha256": "33c7765a18809497f0f24d10c2cc618e512955a12ffbbaf9e01ab21fd7042211",
+  "dataset_sha256": "6620e8b2cab5bd6e9c26dca470321bdd163a54a836f7445f9c108e1dc0e24ddc",
   "samples": [
     {
       "sample_id": "698ddbe96c00d07d5428b9b6",
@@ -1547,7 +1547,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428bb01",
-      "fingerprint": "d07ce18b57b6406f46e532d26cd5a38255181d61c295d48151826f1f5230ee3a",
+      "fingerprint": "426f75793f6197f3f6fa0430ef7541b8fdd89094027f3a81c838ab99d200ba63",
       "outer_fold": 5
     },
     {
@@ -2617,7 +2617,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428bbd7",
-      "fingerprint": "b3df13cd98ded19790f49d9abefecad80f81f1b1d2ef015ad3f7b23d84e34561",
+      "fingerprint": "f3e95f3277a79271210e72167fd5635dcc90505d19a3921b7c726f6deff97ac4",
       "outer_fold": 1
     },
     {
@@ -5982,12 +5982,12 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428be98",
-      "fingerprint": "ef114786d7cc94ab5f66b880ffbdf4581cfc32d94e9c4afc45fd59090018aa36",
+      "fingerprint": "12e23caa19e4d4bad53f6f3a3e7f5e95af5fc01d216456778fbf316df4856686",
       "outer_fold": 5
     },
     {
       "sample_id": "698ddbe96c00d07d5428be99",
-      "fingerprint": "4499d6898c7a4935adf2c83c082a5478caba161e94e84bdfad29c32861ae3f9b",
+      "fingerprint": "dd06ae7e6c5e00e3b70833f43a8c064536d50709bfd6be16963cf9a37e43115b",
       "outer_fold": 3
     },
     {
@@ -10792,7 +10792,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c264",
-      "fingerprint": "8aca8962bd397383290f84abafa0de1d528944abb5a020343b5dedff37724c1a",
+      "fingerprint": "fc93f81c2cd5c8d220a43acb7c8498a4a01198b3545d8b8396e94a91d7f01b12",
       "outer_fold": 2
     },
     {
@@ -11432,7 +11432,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c2e8",
-      "fingerprint": "4808bbbd1486ce665cfac75358cdaf05ba53373cb89b7732fab18d4e441a8491",
+      "fingerprint": "e11d2bcecfb1a309b42073893a0477cd236e4593fa3eb94058aa491bc3b61021",
       "outer_fold": 1
     },
     {
@@ -11467,7 +11467,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c2ef",
-      "fingerprint": "7d59d841e87bcb314833a6e9438a948efbf1d90b15161d95e8c04d4dea87e707",
+      "fingerprint": "1a9d8bf39d2091f8c91c195bd1a2c6bca07c13b7775cad71ee6b8d9951e9a8ef",
       "outer_fold": 4
     },
     {
@@ -11707,7 +11707,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c31f",
-      "fingerprint": "2348fc9a07ac07f2e4a6535c418b4714d80cbd1a60c15ef033e5663d626a1133",
+      "fingerprint": "caad610cc38e8d459da238fe83c2eba80507a63ff7aeefb4912eaaf60c89c6fd",
       "outer_fold": 3
     },
     {
@@ -15977,7 +15977,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c686",
-      "fingerprint": "d7b61f39a4318368ae6b89b9d4578edb5066a8a01e2076340dea414ab3b15395",
+      "fingerprint": "f9d1c9e892728ca4fce3fbcabff4b3ee2fb9ef853cda46d8daf9b776188dee61",
       "outer_fold": 4
     },
     {
@@ -18517,7 +18517,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428c88c",
-      "fingerprint": "4519dadee6a5658db39cac6b96a2e338a537480bc5045db84996f86801a890aa",
+      "fingerprint": "46dfc3c8fcff6cade5e471ff4c9d38d46d16afc1c1a0b70ee62455bb2abd224d",
       "outer_fold": 1
     },
     {
@@ -21047,7 +21047,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cab1",
-      "fingerprint": "bd70ca9242a050c96f4b1eb72fad7af7c451e2c6beb0a969256f345655c99c73",
+      "fingerprint": "74bc75b0b9fafcff40a9ffc72a09e1be6bbebdf019f0f78e67e4fe86ca59fabe",
       "outer_fold": 1
     },
     {
@@ -22477,7 +22477,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbd3",
-      "fingerprint": "b4cf018d2b0e39d987ef5c0d6235f5c29c5765e7f876d4aa118ba1fb5de97235",
+      "fingerprint": "c34fa0c9feb09e0fd6ab1f91e9a0daa780872a262966c26b87dfe99d81800ffe",
       "outer_fold": 4
     },
     {
@@ -22587,42 +22587,42 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbe9",
-      "fingerprint": "c76d85b9180c2bbe634cc20a0f06cf4207a5307f6eceb1660515a30d80fc5184",
+      "fingerprint": "35fcd9678f2bb00ef1c7fdb2cdada1c990a84c1525ef5c2d72e961ffca197153",
       "outer_fold": 3
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbea",
-      "fingerprint": "7484c84efe331bb0b799368ff19f665ac918de2b6fc229ced90be1276a6f3bbb",
+      "fingerprint": "b43661c7aa5391ab95035f7ef4c03637a8b45d71693d72c657e8609b4942e3c3",
       "outer_fold": 5
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbeb",
-      "fingerprint": "dc120b1c96ee5e6310056026354098c382d447478fa25428622ef4e0e8068054",
+      "fingerprint": "4aa30e8bf54d9fc127af55ec00c21b637b4c150fda75da8a5508dfe752ed06b3",
       "outer_fold": 5
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbec",
-      "fingerprint": "d14f1e58fc42e523a536c99b0371e0439d0f77d3d9a40ab8a075c4fa3b53f223",
+      "fingerprint": "b885408d7f8fc9f30ac1a99dcfe50adae0bf9084fc85861a848145576e296d6d",
       "outer_fold": 3
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbed",
-      "fingerprint": "787010c338859c890e9a6dd0ae552c31ddfc3e495b4cc3fe681d2b63110560bd",
+      "fingerprint": "6455dc38b779c22fbd3d47e3a7263454358a668dd28c185454a5bbb1f2abbf62",
       "outer_fold": 3
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbee",
-      "fingerprint": "b68abd4de3db7bd22398b60661933b8038913a0e37bab3d2e5cf4a94d47ba2e5",
+      "fingerprint": "1fda46e03beaf991e5a2dbb02369ae53dbf4f8d6b5fd734f550c1c5a437ef288",
       "outer_fold": 5
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbef",
-      "fingerprint": "c9254ed6d9db869dc2a9ae84623205075bf54f8c072412b110d9df5884707a0d",
+      "fingerprint": "b317c416f8ba188cf31e96013a38b48a6258c46ec12b9bfd03f2d09d35a65e95",
       "outer_fold": 2
     },
     {
       "sample_id": "698ddbe96c00d07d5428cbf0",
-      "fingerprint": "aff11b95f7b72dd487564b9f02b747d2801e4807a632ce3657918b76214eca73",
+      "fingerprint": "a529b15f2923a237c8cffbbd0144911edec3acfac640b54365b230dac4dba343",
       "outer_fold": 2
     },
     {
@@ -22962,7 +22962,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cc34",
-      "fingerprint": "76569fe825274b792709f59879fbfb2f32ff1257d6f2e0ef793f5bbad5ad5a29",
+      "fingerprint": "1fc184977cc6fac48433e14336870c832c108672ced8b97a879b875d45be1463",
       "outer_fold": 2
     },
     {
@@ -26822,12 +26822,12 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cf38",
-      "fingerprint": "60a010a788757e46cf309f93feeaf766645d7ce3f2d6d9e31e568929a8ec24db",
+      "fingerprint": "d6a474403143ec884e87efb3b88cdf5f64e69dc6e3af8f49df56cae502695b6d",
       "outer_fold": 4
     },
     {
       "sample_id": "698ddbe96c00d07d5428cf39",
-      "fingerprint": "55dd268f8b5c9c056683234b20c089908308cd35354d5f43b8a96ffe3feb6f1b",
+      "fingerprint": "605c6ae686c766ca9009f2574692193e76fefb241fb2a24f2834af6c9833a7e8",
       "outer_fold": 1
     },
     {
@@ -27322,12 +27322,12 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428cf9c",
-      "fingerprint": "6d2fba461469a8c79916973ec61faf2c30bfe4e87698eda3bfe14f2726d810ae",
+      "fingerprint": "8abeabb07ca87ef525257183ac507187f82a6cd104024c742a411d6481e5fcb2",
       "outer_fold": 2
     },
     {
       "sample_id": "698ddbe96c00d07d5428cf9d",
-      "fingerprint": "8d3d40d3dc1c6a16f9e1aa42c48d9475c8f74613835bbe87248840381638acde",
+      "fingerprint": "34c686cd21cf837988d47eaa2bcfcca51d6a5929c4d914e66694884977991181",
       "outer_fold": 5
     },
     {
@@ -33942,7 +33942,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428d4de",
-      "fingerprint": "ed119d0421a074d4875e023b299adf265725da665dcb47989b5dc5238e0c36d8",
+      "fingerprint": "5804342b0d9312faff2b1c8718be416e5a5244c931169c95f7cb010b52a089f2",
       "outer_fold": 2
     },
     {
@@ -34462,7 +34462,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428d54b",
-      "fingerprint": "8a65db15968f2b235a39b9d8e59d7b84ef4c6c5edab27d1194341a528ec3fd55",
+      "fingerprint": "2fcb1802cf7763f00138f0dd75e77e6cfabebccaf552eb1babe78e7589a6563c",
       "outer_fold": 4
     },
     {
@@ -35307,7 +35307,7 @@
     },
     {
       "sample_id": "698ddbe96c00d07d5428d614",
-      "fingerprint": "1fb5ac2fd614afde10d104994bbfd6ee9d7c7552146d50a7bc70fab48f3f9ae5",
+      "fingerprint": "a22efd36cc00d3e6af677c421af21653e449765b34084e568a9f1da7fd4e4102",
       "outer_fold": 2
     },
     {
@@ -67336,5 +67336,5 @@
       ]
     }
   ],
-  "manifest_sha256": "7b9c509646797cecb90f6fe1d343e8cf2963f97fb4bd44d78f7ef5facde07f55"
+  "manifest_sha256": "e7e40cc91dfdec1bcc1b494932b24060d26e8afcebc3390177c4482b7472fd0d"
 }
