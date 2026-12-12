@@ -22,7 +22,6 @@ from sklearn.pipeline import Pipeline
 from .datasets import MD_COLUMNS
 
 N_JOBS = 4
-N_JOBS = 4
 
 PARAM_GRID = {
     "gbr__n_estimators": [100, 200, 400],

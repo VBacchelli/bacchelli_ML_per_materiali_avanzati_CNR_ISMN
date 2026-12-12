@@ -256,6 +256,18 @@ class RunLogger:
         ds = d["dataset"]
         cfg = d["config"]
         md_on = bool(cfg.get("use_md"))
+        family = cfg.get("model_family", "GBR")
+        if family == "GNN":
+            representation = cfg.get("representation", "GNN")
+        elif family == "ChemBERTa_frozen_GBR":
+            representation = f"ChemBERTa {cfg.get('variant', '?')}/{cfg.get('representation', '?')}"
+        elif cfg.get("md_only"):
+            representation = cfg.get("representation", "MD-only")
+        elif cfg.get("analysis_type") or cfg.get("phase") == "02":
+            representation = "n/a (analisi dati)"
+        else:
+            representation = "RDKit + Morgan + MACCS" + (" + Mordred" if cfg.get("use_mordred") else "")
+        unit = cfg.get("target_unit") or ("K" if cfg.get("target") == "Tg" else "unità non verificata")
 
         L = [
             f"# Run `{d['run_id']}`",
@@ -271,21 +283,21 @@ class RunLogger:
             "",
             "## Dati",
             "",
-            f"- **sorgente**: MongoDB `{ds.get('db', '?')}.{ds.get('collection', '?')}`",
+            (f"- **sorgente**: coorte congelata `{cfg['cohort']}`" if cfg.get("cohort") and cfg.get("manifest_sha256")
+             else f"- **sorgente**: MongoDB `{ds.get('db', '?')}.{ds.get('collection', '?')}`"),
             f"- **target**: {cfg.get('target')}",
             f"- **polimeri usati**: {ds.get('n_polymers', '?')}"
             + (f" (su {ds['n_docs']} documenti nella collection)" if ds.get("n_docs") else ""),
-            "- **descrittori del monomero**: RDKit + Morgan + MACCS"
-            + (" + Mordred" if cfg.get("use_mordred") else " (`USE_MORDRED = False`)"),
+            f"- **rappresentazione**: {representation}",
         ]
         if ds.get("target_min") is not None:
-            L.append(f"- **range {cfg.get('target')}**: {ds['target_min']:.0f} - {ds['target_max']:.0f} K"
+            L.append(f"- **range {cfg.get('target')}**: {ds['target_min']:.0f} - {ds['target_max']:.0f} {unit}"
                      f" (media {ds['target_mean']:.0f}, std {ds['target_std']:.0f})")
 
         L += ["", "## Feature MD", ""]
         if md_on:
             L += [
-                f"- **usate**: SI ({len(cfg.get('md_feats', []))} feature)",
+                f"- **usate**: SI" + (f" ({len(cfg['md_feats'])} feature)" if cfg.get("md_feats") else ""),
                 f"- **sorgente**: `{ds.get('md_source', cfg.get('md_source', '?'))}`",
                 "- **lista**:",
             ]
@@ -293,7 +305,6 @@ class RunLogger:
         else:
             L += [
                 "- **usate**: NO (`USE_MD = False`)",
-                "- il run e' la sola pipeline RDKit: un solo braccio (`base`), niente confronto base/full.",
             ]
 
         L += ["", "## Configurazione", ""]
@@ -334,7 +345,18 @@ class RunLogger:
         def g(section, key, default=None):
             return res.get(section, {}).get(key, default)
 
+        metrics = res.get("nested_cv") or res.get("frozen_outer_cv") or {}
         row = {
+            "cohort": cfg.get("cohort"),
+            "model_family": cfg.get("model_family", "GBR" if cfg.get("manifest_sha256") else None),
+            "representation": cfg.get("representation", "structural" if cfg.get("manifest_sha256") else None),
+            "variant": cfg.get("variant"),
+            "tuning": cfg.get("tuning"),
+            "manifest_sha256": cfg.get("manifest_sha256"),
+            "OOF_MAE": metrics.get("MAE"),
+            "OOF_R2": metrics.get("R2"),
+            "OOF_MAE_over_sigma": metrics.get("MAE_over_sigma"),
+            "fit_seconds": metrics.get("fit_seconds"),
             "run_id": d["run_id"],
             "started_at": d["started_at"],
             "duration_min": d["duration_min"],
@@ -353,9 +375,9 @@ class RunLogger:
             "n_mordred_feats": g("mordred", "n_tenuti"),
             "random_state": cfg.get("random_state"),
             # La metrica principale viene dalla nested CV.
-            "nested_MAE_base": g("nested_cv", "md_only_MAE_mean" if cfg.get("md_only") else "base_MAE_mean"),
-            "nested_MAE_base_std": g("nested_cv", "md_only_MAE_std" if cfg.get("md_only") else "base_MAE_std"),
-            "nested_R2_base": g("nested_cv", "md_only_R2_mean" if cfg.get("md_only") else "base_R2_mean"),
+            "nested_MAE_base": g("nested_cv", "md_only_MAE_mean" if cfg.get("md_only") else "base_MAE_mean", metrics.get("fold_MAE_mean")),
+            "nested_MAE_base_std": g("nested_cv", "md_only_MAE_std" if cfg.get("md_only") else "base_MAE_std", metrics.get("fold_MAE_std")),
+            "nested_R2_base": g("nested_cv", "md_only_R2_mean" if cfg.get("md_only") else "base_R2_mean", g("nested_cv", "base_R2_mean")),
             "nested_MAE_full": g("nested_cv", "full_MAE_mean"),
             "nested_MAE_full_std": g("nested_cv", "full_MAE_std"),
             "nested_R2_full": g("nested_cv", "full_R2_mean"),
