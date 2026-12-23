@@ -23,9 +23,7 @@ polymer chains. The scripts are based on
 - `BIO-SUSHY-tutorials/`: local checkout of the BIO-SUSHY dependency. It is
   downloaded or updated by `simulate.py` and is ignored by Git.
 
-The example entrypoints write generated outputs to `simulation_results/` and
-`simulation_resultsHf/`. These directories are local run outputs and should
-not be committed.
+Simulation outputs are stored in the `results/` directory.
 
 ### Radius-of-gyration utilities
 
