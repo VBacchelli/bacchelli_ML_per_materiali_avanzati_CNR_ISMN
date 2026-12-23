@@ -1,65 +1,68 @@
 # Single-chain simulations
 
-This directory contains the workflow for building and simulating individual
-polymer chains. The scripts are based on
-[BIO-SUSHY](https://github.com/daimoners/BIO-SUSHY-tutorials).
+This directory contains the workflow for building, simulating, and analysing individual polymer chains in vacuum. The scripts are based on [BIO-SUSHY](https://github.com/daimoners/BIO-SUSHY-tutorials).
 
-## Files
+## Simulation workflow
 
-### Simulation workflow
+- [`simulate_polymer.py`](./simulate_polymer.py): builds a polymer chain, generates the force field, runs the vacuum MD simulation, and stores the workflow state and results.
+- [`create_Rg_jobs.py`](./create_Rg_jobs.py): reads polymers from MongoDB and submits one simulation job per polymer.
+- [`Rg_job_template.sbatch`](./Rg_job_template.sbatch): SLURM template executed for each simulation job.
 
-- [`simulate.py`](./simulate.py): shared implementation for loading
-  BIO-SUSHY and running one single-chain simulation. It builds the polymer,
-  generates the force field, runs the vacuum MD simulation, and stores the
-  workflow state and results.
-- [`run_single.py`](./run_single.py): example entrypoint for one polyethylene simulation.
-  It uses a fixed SMILES, chain length, temperature, and number of steps, then
-  prints the mean radius of gyration.
-- [`run_batch.py`](./run_batch.py): batch entrypoint that reads polymers from the
-  MongoDB `biceranoPolymers` collection and runs the same workflow for each
-  polymer.
-- [`environment.yml`](./environment.yml): Conda environment used for the
-  single-chain workflow. It is intended for Linux or WSL2.
-- `BIO-SUSHY-tutorials/`: local checkout of the BIO-SUSHY dependency. It is
-  downloaded or updated by `simulate.py` and is ignored by Git.
+## Trajectory analysis
 
-The example entrypoints write generated outputs to `simulation_results/` and
-`simulation_resultsHf/`. These directories are local run outputs and should
-not be committed.
+- [`bondsList.py`](./bondsList.py): identifies the polymer backbone and generates the bond and dihedral index files.
+- [`rotacf_utils.py`](./rotacf_utils.py): shared utilities for trajectory conversion and rotational autocorrelation analysis.
+- [`run_one_rotacf.py`](./run_one_rotacf.py): runs rotational autocorrelation analysis for one completed polymer simulation.
+- [`run_one_analysis.py`](./run_one_analysis.py): runs rotational autocorrelation and dihedral angle distribution analysis for one completed polymer simulation.
+- [`create_rotacf_jobs.py`](./create_rotacf_jobs.py): submits analysis jobs for completed simulations.
+- [`rotacf_job_template.sbatch`](./rotacf_job_template.sbatch): SLURM template for trajectory analysis.
+- [`dummy.mdp`](./dummy.mdp): minimal GROMACS input used to generate the topology required by the analysis workflow.
 
-### Radius-of-gyration utilities
+## Dataset preparation
 
-- [`bondAutocorrelation/bondsList.py`](./bondAutocorrelation/bondsList.py):
-  identifies the polymer backbone and writes the bond index file needed by the
-  single-chain feature workflow.
-- [`bondAutocorrelation/run_rotacf_pipeline.py`](./bondAutocorrelation/run_rotacf_pipeline.py):
-  processes completed single-chain results and runs the required GROMACS
-  conversion and rotational-correlation steps.
-- [`bondAutocorrelation/dummy.mdp`](./bondAutocorrelation/dummy.mdp):
-  minimal GROMACS parameter file used to generate the topology needed by the
-  post-processing command.
+- [`make_dataset.py`](./make_dataset.py): collects the descriptors extracted from the simulation results and generates `final_dataset.csv`.
 
-The `bondAutocorrelation/` name is retained for compatibility with the
-existing scripts. Its utilities are part of the single-chain workflow and are
-intended to support the future radius-of-gyration (Rg) feature.
+The resulting descriptors include radius of gyration, rotational autocorrelation time, and statistical descriptors of the dihedral angle distribution.
+
+## Environment and configuration
+
+- [`environment.yml`](./environment.yml): Conda environment used for the single-chain workflow.
+- `BIO-SUSHY-tutorials/`: local checkout of the BIO-SUSHY dependency, ignored by Git.
+- `mongo.env`: local MongoDB configuration. It contains credentials/configuration and must remain untracked.
+
+Simulation outputs are stored in the `results/` directory.
 
 ## Running
 
-Create the environment:
+Create the local environment:
 
 ```bash
 conda env create -f environment.yml
 conda activate simulation
 ```
 
-Run the example from this directory:
+Run one simulation from this directory:
 
 ```bash
-python run_single.py
+python simulate_polymer.py --name polyethylene --smiles "[*]CC[*]"
 ```
 
-Run the MongoDB batch workflow from this directory:
+Submit simulation jobs on the cluster:
 
 ```bash
-python run_batch.py
+python create_Rg_jobs.py
 ```
+
+After the simulations have completed, submit the trajectory analysis jobs:
+
+```bash
+python create_rotacf_jobs.py
+```
+
+Generate the descriptor dataset after the analysis jobs have completed:
+
+```bash
+python make_dataset.py
+```
+
+The SLURM templates use the `sim` Conda environment configured on the cluster.

@@ -5,6 +5,11 @@
 *__pycache__
 .ipynb_checkpoints
 /simulations/single_chain/BIO-SUSHY-tutorials
+/simulations/single_chain/results/
+/simulations/bulk/single_polymer/results/
+/simulations/single_chain/final_dataset.csv
+/simulations/single_chain/*.out
+/simulations/single_chain/*.error
 /GNNs/pyg_polymer_dataset
 /GNNs/results_dmppn_cv
 *.log
