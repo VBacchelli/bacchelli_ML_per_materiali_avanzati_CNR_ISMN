@@ -55,7 +55,7 @@ def main():
                     stoichiometry=0.3,
                     temperature=300,
                     steps=40000,
-                    timestep_ps=0.001,
+                    timestep_ps=0.002,
                 )
 
                 if not results_path or not os.path.exists(results_path):
