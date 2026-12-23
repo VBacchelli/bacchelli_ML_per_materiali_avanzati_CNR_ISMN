@@ -9,7 +9,7 @@ from pathlib import Path
 from simulate import setup_biosushy, run_simulation
 
 def main():
-    output_dir = Path(__file__).resolve().parent / "simulation_resultsHf"
+    output_dir = Path(__file__).resolve().parent / "results"
     original_dir = Path.cwd()
 
     (
