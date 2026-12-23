@@ -5,7 +5,7 @@ from simulate import setup_biosushy, run_simulation
 
 
 def main():
-    output_dir = Path(__file__).resolve().parent / "simulation_results"
+    output_dir = Path(__file__).resolve().parent / "results" / "single"
     original_dir = Path.cwd()
 
     (
