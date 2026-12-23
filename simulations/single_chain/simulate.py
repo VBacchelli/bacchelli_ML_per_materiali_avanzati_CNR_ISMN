@@ -160,7 +160,7 @@ def run_simulation(
                 output_prefix=output_prefix,
                 temp_k=temperature,
                 n_steps=steps
-                # Assuming md_engine uses the standard 1fs timestep internally
+                timestep_ps=timestep_ps
             )
 
             # --- WORKFLOW: SAVE RESULTS ---
