@@ -33,7 +33,7 @@ def main():
             stoichiometry=0.3,
             temperature=300,
             steps=20000,
-            timestep_ps = 0.001
+            timestep_ps = 0.002
         )
     finally:
         os.chdir(original_dir)
