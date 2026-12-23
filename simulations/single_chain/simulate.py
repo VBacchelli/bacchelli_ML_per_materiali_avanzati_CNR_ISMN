@@ -159,7 +159,7 @@ def run_simulation(
                 top_file=top_path,
                 output_prefix=output_prefix,
                 temp_k=temperature,
-                n_steps=steps
+                n_steps=steps,
                 timestep_ps=timestep_ps
             )
 
